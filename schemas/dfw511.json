@@ -1,0 +1,72 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "version": "0.1.0",
+    "description": "Schema for a single 511DFW flood-related road event record. Each row in the output Parquet file conforms to this schema.",
+    "type": "object",
+    "properties": {
+        "id": {
+            "description": "Unique 511DFW event identifier.",
+            "type": "string"
+        },
+        "reporting_org_name": {
+            "description": "Name of the agency that reported the event (e.g. TxDOT, NTTA, DART).",
+            "type": "string"
+        },
+        "event_type": {
+            "description": "Event type (e.g. Flooding, Closure, Construction).",
+            "type": "string"
+        },
+        "event_status": {
+            "description": "Current lifecycle status of the event (e.g. new event, updated event).",
+            "type": "string"
+        },
+        "event_description": {
+            "description": "Free-text description of the event.",
+            "type": ["string", "null"]
+        },
+        "facility_name": {
+            "description": "Name of the roadway or facility affected.",
+            "type": ["string", "null"]
+        },
+        "city": {
+            "description": "City where the event is located. May be empty or 'N/A'.",
+            "type": ["string", "null"]
+        },
+        "county": {
+            "description": "County where the event is located.",
+            "type": ["string", "null"]
+        },
+        "start_date_time": {
+            "description": "ISO 8601 event start time (UTC).",
+            "type": ["string", "null"],
+            "format": "date-time"
+        },
+        "end_date_time": {
+            "description": "ISO 8601 expected event end time (UTC). Null if open-ended.",
+            "type": ["string", "null"],
+            "format": "date-time"
+        },
+        "last_update": {
+            "description": "ISO 8601 timestamp of the last update to the event (UTC).",
+            "type": "string",
+            "format": "date-time"
+        },
+        "geometry": {
+            "description": "WKB-encoded Point or LineString geometry of the event."
+        },
+        "time_retrieved": {
+            "description": "ISO 8601 timestamp of when the data was retrieved (UTC).",
+            "type": "string",
+            "format": "date-time"
+        }
+    },
+    "required": [
+        "id",
+        "reporting_org_name",
+        "event_type",
+        "event_status",
+        "last_update",
+        "geometry",
+        "time_retrieved"
+    ]
+}

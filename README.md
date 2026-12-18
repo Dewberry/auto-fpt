@@ -59,6 +59,23 @@ Fetches real-time observations from [USGS NWIS](https://waterdata.usgs.gov/nwis)
 | `00045` | `precipitation` |
 | `62614–62618` | lake elevation / stage variants |
 
+### `goes/` — GOES-East ABI & GLM frames (rainscope)
+Fetches GOES-East satellite (ABI) or lightning (GLM) data as the input frames of the rainscope 0–3 h rain nowcast and saves them to S3 as NetCDF, using the `GOESReaper` (`goes_abi_reaper.py`) and `GLMReaper` (`glm_reaper.py`) cosecha reapers. One invocation writes one product's 6 frames for a forecast issue time T (on the hour, UTC): `valid_time` = T−50, T−40, …, T.
+
+| Product | Variables | Frame rule for frame F |
+|---|---|---|
+| `abi` | `C01`–`C03` reflectance (1); `C07`–`C10`, `C13` brightness temperature (K), as in the L2 product. | ABI L2 MCMIPC scan whose **start** is nearest F + `goes_scan_offset_min`, within 7 min (recorded in `scan_start_time`). |
+| `glm` | `glm_density`: GLM flash events per 0.1° cell (count) | Sum of the 5-min bins starting F−10 and F−5, i.e. events in [F−10, F). |
+
+Nothing waits for data: the Lambda uses what is on S3 when it runs, so trigger it when new data lands (e.g. from NOAA's new-object SNS topics). Without an `issue_time`, it builds the **latest issue time whose inputs have landed**: for ABI, the latest hour whose issue frame already has its final scan (the nearest one, so not just the nearest landed so far); for GLM, the latest hour whose files have landed through T. Re-running for the same T overwrites the same output. Event parameters: `product` (`"abi"`/`"glm"`, required), `issue_time` (default: latest available), `goes_scan_offset_min` (default 0), `goes_scan_offset_min_last` (offset for the issue frame T only; default `goes_scan_offset_min`), `bands`, `bbox` (`[min_lon, min_lat, max_lon, max_lat]`), `output_path`.
+
+```bash
+curl -XPOST "http://localhost:9000/2015-03-31/functions/function/invocations" \
+  -d '{"product": "abi", "goes_scan_offset_min_last": -5}'
+```
+
+T becomes available at about: GLM T+1 min; ABI T+4–5 min (scan starting T+1:17), or T−0.5 min with `goes_scan_offset_min_last: -5`.
+
 ### `etl/` — Consolidate & HMS Forcing
 Two Lambda containers built from this package:
 
@@ -71,8 +88,10 @@ JSON schemas in `schemas/` define the expected structure of each data source aft
 
 | File | Applies to |
 |---|---|
-| `schemas/gridded-analysis.json` | MRMS (NetCDF → Icechunk) |
+| `schemas/gridded-analysis.json` | MRMS QPE, precipitation rate, composite reflectivity (NetCDF → Icechunk) |
 | `schemas/gridded-forecast.json` | HRRR, RTMA (NetCDF → Icechunk) |
+| `schemas/goes-abi.json` | GOES ABI frames (NetCDF → Icechunk, group `abi`) |
+| `schemas/goes-glm.json` | GOES GLM frames (NetCDF → Icechunk, group `glm`) |
 | `schemas/point.json` | USGS NWIS (Parquet → Iceberg) |
 
 

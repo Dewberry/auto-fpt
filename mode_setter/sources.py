@@ -76,13 +76,12 @@ class NBMChecker:
         ds = manager.read_icechunk()
 
         # Get the latest init time and check staleness
-        latest_init, valid = _is_valid(
-            ds.init_time.values[-1], self.staleness_hours, now
-        )
+        latest_init_value = ds.init_time.values.max()
+        latest_init, valid = _is_valid(latest_init_value, self.staleness_hours, now)
         logger.info(f"NBM latest init_time: {latest_init.isoformat()}, valid: {valid}")
 
         # Select the latest initialization
-        latest_ds = ds.sel(init_time=ds.init_time.values[-1])
+        latest_ds = ds.sel(init_time=latest_init_value)
 
         # Build a spatial mask for grid cells within the MPA boundary
         mask = _clip_region(
@@ -98,9 +97,9 @@ class NBMChecker:
                 "threshold_met": False,
                 "details": {
                     "latest_init_time": latest_init.isoformat(),
-                    "max_pop_6hr": 0.0,
+                    "max_pop_6hr": None,
                     "pop_threshold": self.pop_threshold,
-                    "valid": valid,
+                    "valid": False,
                     "message": "No grid cells within MPA boundary",
                 },
             }
@@ -125,11 +124,13 @@ class NBMChecker:
             }
 
         max_pop = float(np.nanmax(pop_in_mpa))
-        threshold_met = max_pop > self.pop_threshold
+        # Stale forecasts cannot trigger gray mode
+        threshold_met = valid and max_pop > self.pop_threshold
 
         logger.info(
             f"NBM max POP in MPA: {max_pop:.1f}%, "
             f"threshold ({self.pop_threshold}%): {'MET' if threshold_met else 'not met'}"
+            f"{'' if valid else ' (stale data ignored)'}"
         )
 
         return {
@@ -144,10 +145,113 @@ class NBMChecker:
         }
 
 
+class WPCQPFChecker:
+    """Check WPC 6-hour QPF grids against a threshold within the MPA boundary."""
+
+    def __init__(
+        self,
+        bucket="flood-warning",
+        prefix="dev/icechunk/wpc-qpf",
+        region="us-east-1",
+        boundary_path=DEFAULT_BOUNDARY,
+        qpf_threshold_in=0.25,
+        staleness_hours=8,
+    ):
+        self.bucket = bucket
+        self.prefix = prefix
+        self.region = region
+        self.boundary_path = boundary_path
+        self.qpf_threshold_in = qpf_threshold_in
+        # qpf_6hr is stored in kg m-2 (equivalent to mm)
+        self.qpf_threshold_mm = qpf_threshold_in * 25.4
+        self.staleness_hours = staleness_hours
+
+    def check(self) -> dict:
+        now = datetime.now(tz=timezone.utc)
+
+        manager = IcechunkManager(
+            bucket=self.bucket, prefix=self.prefix, region=self.region
+        )
+        ds = manager.read_icechunk()
+
+        # Get the latest init time and check staleness
+        latest_init_value = ds.init_time.values.max()
+        latest_init, valid = _is_valid(latest_init_value, self.staleness_hours, now)
+        logger.info(
+            f"WPC QPF latest init_time: {latest_init.isoformat()}, valid: {valid}"
+        )
+
+        # Select the latest initialization
+        latest_ds = ds.sel(init_time=latest_init_value)
+
+        # Build a spatial mask for grid cells within the MPA boundary
+        mask = _clip_region(
+            self.boundary_path,
+            latest_ds.longitude.values,
+            latest_ds.latitude.values,
+        )
+
+        if not mask.any():
+            logger.warning("No WPC QPF grid cells fall within the MPA boundary")
+            return {
+                "source": "wpc_qpf",
+                "threshold_met": False,
+                "details": {
+                    "latest_init_time": latest_init.isoformat(),
+                    "max_qpf_6hr_in": None,
+                    "qpf_threshold_in": self.qpf_threshold_in,
+                    "valid": False,
+                    "message": "No grid cells within MPA boundary",
+                },
+            }
+
+        # Check max QPF across all forecast steps within MPA
+        qpf_values = latest_ds["qpf_6hr"].values  # shape: (step, y, x)
+        qpf_in_mpa = qpf_values[:, mask]
+
+        # All values missing within the MPA -> cannot determine status
+        if np.all(np.isnan(qpf_in_mpa)):
+            logger.warning("All WPC QPF grid values within the MPA are missing")
+            return {
+                "source": "wpc_qpf",
+                "threshold_met": False,
+                "details": {
+                    "latest_init_time": latest_init.isoformat(),
+                    "max_qpf_6hr_in": None,
+                    "qpf_threshold_in": self.qpf_threshold_in,
+                    "valid": False,
+                    "message": "All grid values missing within MPA boundary",
+                },
+            }
+
+        max_qpf_mm = float(np.nanmax(qpf_in_mpa))
+        max_qpf_in = max_qpf_mm / 25.4
+        # Stale forecasts cannot trigger gray mode
+        threshold_met = valid and max_qpf_mm > self.qpf_threshold_mm
+
+        logger.info(
+            f"WPC QPF max 6-hr QPF in MPA: {max_qpf_in:.2f}in, "
+            f"threshold ({self.qpf_threshold_in}in): "
+            f"{'MET' if threshold_met else 'not met'}"
+            f"{'' if valid else ' (stale data ignored)'}"
+        )
+
+        return {
+            "source": "wpc_qpf",
+            "threshold_met": threshold_met,
+            "details": {
+                "latest_init_time": latest_init.isoformat(),
+                "max_qpf_6hr_in": round(max_qpf_in, 2),
+                "qpf_threshold_in": self.qpf_threshold_in,
+                "valid": valid,
+            },
+        }
+
+
 class WPCEROChecker:
     """Check WPC ERO outlooks against risk thresholds within the MPA boundary."""
 
-    GRAY_OUTLOOKS = ["Marginal", "Slight", "Moderate", "High"]
+    GRAY_OUTLOOKS = ["Slight", "Moderate", "High"]
 
     def __init__(
         self,
@@ -249,8 +353,12 @@ class WPCEROChecker:
         df["start_time"] = pd.to_datetime(df["start_time"], utc=True)
         df["end_time"] = pd.to_datetime(df["end_time"], utc=True)
 
+        # Day 1/2/3 products are issued at different hours, so take the
+        # latest issuance per day rather than the single latest overall.
         latest_issue = df["issue_time"].max()
-        latest_records = df[df["issue_time"] == latest_issue]
+        latest_records = df[
+            df["issue_time"] == df.groupby("day")["issue_time"].transform("max")
+        ]
 
         # Keep only records whose valid period overlaps [now, now + lookahead]
         window_end = now + timedelta(hours=self.lookahead_hours)
@@ -284,6 +392,118 @@ class WPCEROChecker:
                 break
 
         return threshold_met, max_outlook
+
+
+class NWSFloodAlertChecker:
+    """Check for NWS flood alerts active within the lookahead window over the MPA."""
+
+    GRAY_EVENTS = {
+        "Flood Warning",
+        "Flash Flood Warning",
+        "Flood Watch",
+        "Flash Flood Watch",
+        "Flood Advisory",
+    }
+
+    def __init__(
+        self,
+        warehouse_path="s3://flood-warning/dev/warehouse",
+        region="us-east-1",
+        namespace="public_products",
+        table_name="nws_flood_alert",
+        boundary_path=DEFAULT_BOUNDARY,
+        lookback_days=3,
+        lookahead_hours=18,
+    ):
+        self.warehouse_path = warehouse_path
+        self.region = region
+        self.namespace = namespace
+        self.table_name = table_name
+        self.boundary_path = boundary_path
+        self.lookback_days = lookback_days
+        self.lookahead_hours = lookahead_hours
+
+    def check(self, now: datetime | None = None) -> dict:
+        now = now or datetime.now(tz=timezone.utc)
+        window_end = now + timedelta(hours=self.lookahead_hours)
+
+        active = self._fetch_active_alerts(now, window_end)
+        alerts = self._alerts_in_boundary(active) if not active.empty else []
+        threshold_met = len(alerts) > 0
+
+        logger.info(
+            f"NWS flood alerts active in MPA through {window_end.isoformat()}: "
+            f"{len(alerts)}, threshold: {'MET' if threshold_met else 'not met'}"
+        )
+
+        # Alerts are only written when issued, so data age says nothing about validity
+        return {
+            "source": "nws_flood_alert",
+            "threshold_met": threshold_met,
+            "details": {
+                "valid": None,
+                "window_end": window_end.isoformat(),
+                "active_alerts": alerts,
+            },
+        }
+
+    def _fetch_active_alerts(self, now: datetime, window_end: datetime) -> pd.DataFrame:
+        """Return gray-event alerts whose [start, end] overlaps [now, window_end]."""
+        manager = IcebergManager(
+            warehouse_path=self.warehouse_path,
+            region=self.region,
+            namespace=self.namespace,
+            table_name=self.table_name,
+        )
+
+        # `sent` is an ISO string with a local UTC offset, so prefilter on date
+        # strings padded by a day and do exact time comparisons in pandas.
+        start_date = (now - timedelta(days=self.lookback_days + 1)).strftime("%Y-%m-%d")
+        end_date = (now + timedelta(days=1)).strftime("%Y-%m-%d")
+        df = manager.read_table(
+            time_col="sent", start_time=start_date, end_time=end_date
+        ).to_pandas()
+        if df.empty:
+            return df
+
+        df = df[
+            df["event"].isin(self.GRAY_EVENTS)
+            & (df["status"] == "Actual")
+            & (df["message_type"] != "Cancel")
+        ].copy()
+
+        for col in ("sent", "effective", "onset", "expires", "ends"):
+            df[col] = pd.to_datetime(df[col], utc=True, format="ISO8601")
+
+        df["start_time"] = df["onset"].fillna(df["effective"])
+        df["end_time"] = df["ends"].fillna(df["expires"])
+
+        return df[
+            (df["sent"] <= now)
+            & (df["end_time"] >= now)
+            & (df["start_time"] <= window_end)
+        ]
+
+    def _alerts_in_boundary(self, active: pd.DataFrame) -> list[dict]:
+        """Return summaries of active alerts that intersect the MPA boundary."""
+        gdf = gpd.GeoDataFrame(
+            active,
+            geometry=gpd.GeoSeries.from_wkb(active["geometry"]),
+            crs="EPSG:4326",
+        )
+        region_geom = gpd.read_parquet(self.boundary_path).to_crs(4326).union_all()
+        hits = gdf[gdf.intersects(region_geom)].sort_values("start_time")
+
+        return [
+            {
+                "event": row.event,
+                "message_type": row.message_type,
+                "sent": row.sent.isoformat(),
+                "start_time": row.start_time.isoformat(),
+                "end_time": row.end_time.isoformat(),
+            }
+            for row in hits.itertuples()
+        ]
 
 
 class MRMSChecker:
@@ -324,7 +544,7 @@ class MRMSChecker:
 
         # Check the latest observation is recent enough to trust
         latest_valid, fresh = _is_valid(
-            ds.valid_time.values[-1], self.staleness_hours, now
+            ds.valid_time.values.max(), self.staleness_hours, now
         )
 
         # Select the trailing window by actual time range and verify coverage,
@@ -541,7 +761,14 @@ class USGSChecker:
             return df
 
         df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-        return df.sort_values("timestamp").groupby("site_id").last().reset_index()
+        # Drop missing readings first so each gage falls back to its last good
+        # value. drop_duplicates keeps whole rows; groupby().last() would take
+        # the last non-null value per column and could mix values across rows.
+        return (
+            df.dropna(subset=["value"])
+            .sort_values("timestamp")
+            .drop_duplicates("site_id", keep="last")
+        )
 
     def _evaluate_gage(self, row: pd.Series, fs: s3fs.S3FileSystem) -> dict | None:
         """Compare a gage's latest value against its average percentile threshold.
@@ -566,7 +793,11 @@ class USGSChecker:
             logger.debug(f"Error reading flow stats for {site_id}: {e}")
             return None
 
-        exceeded = pd.notna(row["value"]) and row["value"] > avg_percentile
+        # Skip gages we can't compare (also keeps NaN out of the status JSON)
+        if pd.isna(avg_percentile) or pd.isna(row["value"]):
+            return None
+
+        exceeded = row["value"] > avg_percentile
         return {
             "exceeded": bool(exceeded),
             "details": {

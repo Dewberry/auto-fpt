@@ -21,6 +21,7 @@ class NWPModel:
     product: str | None = None
     lookback: timedelta = timedelta(hours=1)
     unit_conversions: dict = field(default_factory=dict)  # {raw_var_name: callable}
+    deaccumulate: bool = False  # de-accumulate run-total fields into per-step increments
 
     def get_forecast_hours(self, override: int | list[int] | None = None) -> range | list[int] | None:
         hours = override if override is not None else self.default_forecast_hours
@@ -57,6 +58,14 @@ class ForecastModel(NWPModel):
     """Forecast products with init_time + step + valid_time (HRRR, NBM, RRFS, etc.)."""
 
     def transform(self, ds: xr.Dataset) -> xr.Dataset:
+        if self.deaccumulate and "step" in ds.dims and ds.sizes["step"] > 1:
+            for var in self.variable_mapping:
+                if var in ds.data_vars and "step" in ds[var].dims:
+                    accum = ds[var]
+                    ds[var] = xr.concat(
+                        [accum.isel(step=slice(0, 1)), accum.diff("step")], dim="step"
+                    ).clip(min=0)  # differencing rounded run-totals can yield tiny negatives
+
         for var, mapping in self.variable_mapping.items():
             if var in ds.variables:
                 ds[var].attrs = mapping["attrs"]
@@ -180,10 +189,15 @@ RTMA = AnalysisModel(
     unit_conversions={"t2m": lambda x: x - 273.15},
 )
 
+# RRFS uses the `subh` product because it is produced every hour, whereas 2dfld
+# (hourly-bucket APCP) is only produced every 3rd cycle. `subh` provides APCP as
+# run-total accumulations (0-N hour acc fcst), so we de-accumulate across step to
+# recover per-hour precip. variable=None + search_str is required because the
+# default hourly_precip regex only matches hourly buckets, not run totals.
 RRFS = ForecastModel(
     name="rrfs",
     model="rrfs",
-    variable="hourly_precip",
+    variable=None,
     default_forecast_hours=18,
     variable_mapping={
         "tp": {
@@ -196,6 +210,10 @@ RRFS = ForecastModel(
         },
     },
     title="Rapid Refresh Forecast System (RRFS) Forecast",
+    product="subh",
+    search_str=r":APCP:surface:0-\d+ hour acc fcst:",
+    deaccumulate=True,
+    lookback=timedelta(hours=2),
 )
 
 # Each entry is a model. variable_mapping holds all vars for that model.

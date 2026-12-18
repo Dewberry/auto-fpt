@@ -1,0 +1,187 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "0.1.0",
+  "description": "Schema for GOES-East GLM flash-event density frames for the rainscope nowcast (goes/goes_latest.py, product 'glm'). Represents an xarray Dataset serialized to a dict. Each valid_time is a model frame time F; glm_density counts the GLM events in [F - 10 min, F) per cell of a fixed 0.1-degree grid (cell centres at 20/-130 degrees + 0.05).",
+  "type": "object",
+  "required": [
+    "dims",
+    "coords",
+    "data_vars"
+  ],
+  "properties": {
+    "dims": {
+      "description": "Sizes of each dimension in the dataset.",
+      "type": "object",
+      "required": [
+        "valid_time",
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "valid_time": {
+          "description": "Number of model frames (6 per issue time).",
+          "type": "integer",
+          "example": 6
+        },
+        "latitude": {
+          "description": "Number of 0.1-degree grid rows.",
+          "type": "integer",
+          "example": 45
+        },
+        "longitude": {
+          "description": "Number of 0.1-degree grid columns.",
+          "type": "integer",
+          "example": 60
+        }
+      }
+    },
+    "coords": {
+      "description": "Coordinate arrays associated with the dataset dimensions.",
+      "type": "object",
+      "required": [
+        "valid_time",
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "valid_time": {
+          "description": "UTC model frame times, 10 min apart; each is the end of its 10-min window.",
+          "type": "object",
+          "example": {
+            "dims": [
+              "valid_time"
+            ],
+            "attrs": {},
+            "data": [
+              "2026-11-18T15:10:00"
+            ]
+          }
+        },
+        "latitude": {
+          "description": "Cell-centre latitude in decimal degrees (WGS84).",
+          "type": "object",
+          "properties": {
+            "dims": {
+              "const": [
+                "latitude"
+              ]
+            }
+          },
+          "example": {
+            "dims": [
+              "latitude"
+            ],
+            "attrs": {
+              "units": "degrees_north"
+            },
+            "data": [
+              30.55,
+              30.65
+            ]
+          }
+        },
+        "longitude": {
+          "description": "Cell-centre longitude in decimal degrees (WGS84).",
+          "type": "object",
+          "properties": {
+            "dims": {
+              "const": [
+                "longitude"
+              ]
+            }
+          },
+          "example": {
+            "dims": [
+              "longitude"
+            ],
+            "attrs": {
+              "units": "degrees_east"
+            },
+            "data": [
+              -99.95,
+              -99.85
+            ]
+          }
+        }
+      }
+    },
+    "data_vars": {
+      "description": "GLM data variables.",
+      "type": "object",
+      "required": [
+        "glm_density"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "glm_density": {
+          "description": "Number of GLM flash events in the cell in the 10 min ending at valid_time (sum of the 5-min bins starting F-10 and F-5).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "latitude",
+                "longitude"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "cell_methods"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "count"
+                },
+                "cell_methods": {
+                  "type": "string",
+                  "const": "valid_time: sum"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "latitude",
+              "longitude"
+            ],
+            "attrs": {
+              "units": "count",
+              "cell_methods": "valid_time: sum"
+            },
+            "data": [
+              [
+                [
+                  0.0,
+                  3.0
+                ],
+                [
+                  12.0,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "attrs": {
+      "description": "Dataset-level metadata, including the issue time.",
+      "type": "object",
+      "example": {
+        "issue_time": "2026-11-18T16:00:00Z",
+        "source": "NOAA GOES-East"
+      }
+    }
+  }
+}

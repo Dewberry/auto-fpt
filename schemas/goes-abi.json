@@ -1,0 +1,550 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "0.1.0",
+  "description": "Schema for GOES-East ABI L2 MCMIPC frames for the rainscope nowcast (goes/goes_latest.py, product 'abi'). Represents an xarray Dataset serialized to a dict. Each valid_time is a model frame time F; its data come from the scan whose start is nearest F + goes_scan_offset_min within 7 min, recorded in scan_start_time (NaT, with all-NaN bands, if there was none). Pixels are on the ABI fixed grid (radians) with 2-D latitude/longitude.",
+  "type": "object",
+  "required": [
+    "dims",
+    "coords",
+    "data_vars"
+  ],
+  "properties": {
+    "dims": {
+      "description": "Sizes of each dimension in the dataset.",
+      "type": "object",
+      "required": [
+        "valid_time",
+        "y",
+        "x"
+      ],
+      "properties": {
+        "valid_time": {
+          "description": "Number of model frames (6 per issue time).",
+          "type": "integer",
+          "example": 6
+        },
+        "y": {
+          "description": "Number of ABI fixed-grid rows.",
+          "type": "integer",
+          "example": 198
+        },
+        "x": {
+          "description": "Number of ABI fixed-grid columns.",
+          "type": "integer",
+          "example": 298
+        }
+      }
+    },
+    "coords": {
+      "description": "Coordinate arrays associated with the dataset dimensions.",
+      "type": "object",
+      "required": [
+        "valid_time",
+        "scan_start_time",
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "valid_time": {
+          "description": "UTC model frame times, 10 min apart.",
+          "type": "object",
+          "example": {
+            "dims": [
+              "valid_time"
+            ],
+            "attrs": {},
+            "data": [
+              "2026-11-18T15:10:00"
+            ]
+          }
+        },
+        "scan_start_time": {
+          "description": "UTC start time of the ABI scan used for each frame; NaT if no scan was within 7 min.",
+          "type": "object",
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time"
+              ]
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time"
+            ],
+            "attrs": {},
+            "data": [
+              "2026-11-18T15:11:17"
+            ]
+          }
+        },
+        "latitude": {
+          "description": "Pixel latitude in decimal degrees (WGS84).",
+          "type": "object",
+          "properties": {
+            "dims": {
+              "const": [
+                "y",
+                "x"
+              ]
+            }
+          },
+          "example": {
+            "dims": [
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "degrees_north"
+            },
+            "data": [
+              [
+                35.0,
+                35.01
+              ]
+            ]
+          }
+        },
+        "longitude": {
+          "description": "Pixel longitude in decimal degrees (WGS84).",
+          "type": "object",
+          "properties": {
+            "dims": {
+              "const": [
+                "y",
+                "x"
+              ]
+            }
+          },
+          "example": {
+            "dims": [
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "degrees_east"
+            },
+            "data": [
+              [
+                -100.0,
+                -99.98
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "data_vars": {
+      "description": "ABI bands: C01-C03 reflectance (1), the rest brightness temperature (K). At least one band must be present.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "C01": {
+          "description": "ABI band 1 (0.47 um, blue) reflectance (MCMIPC CMI_C01).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "1"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "1",
+              "standard_name": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+            }
+          }
+        },
+        "C02": {
+          "description": "ABI band 2 (0.64 um, red) reflectance (MCMIPC CMI_C02).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "1"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "1",
+              "standard_name": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+            }
+          }
+        },
+        "C03": {
+          "description": "ABI band 3 (0.86 um, veggie) reflectance (MCMIPC CMI_C03).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "1"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "1",
+              "standard_name": "toa_lambertian_equivalent_albedo_multiplied_by_cosine_solar_zenith_angle"
+            }
+          }
+        },
+        "C07": {
+          "description": "ABI band 7 (3.9 um, shortwave window) brightness temperature (MCMIPC CMI_C07).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "K"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_brightness_temperature"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "K",
+              "standard_name": "toa_brightness_temperature"
+            }
+          }
+        },
+        "C08": {
+          "description": "ABI band 8 (6.2 um, upper-level water vapor) brightness temperature (MCMIPC CMI_C08).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "K"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_brightness_temperature"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "K",
+              "standard_name": "toa_brightness_temperature"
+            }
+          }
+        },
+        "C09": {
+          "description": "ABI band 9 (6.9 um, mid-level water vapor) brightness temperature (MCMIPC CMI_C09).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "K"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_brightness_temperature"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "K",
+              "standard_name": "toa_brightness_temperature"
+            }
+          }
+        },
+        "C10": {
+          "description": "ABI band 10 (7.3 um, lower-level water vapor) brightness temperature (MCMIPC CMI_C10).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "K"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_brightness_temperature"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "K",
+              "standard_name": "toa_brightness_temperature"
+            }
+          }
+        },
+        "C13": {
+          "description": "ABI band 13 (10.3 um, clean longwave window) brightness temperature (MCMIPC CMI_C13).",
+          "type": "object",
+          "required": [
+            "dims",
+            "attrs"
+          ],
+          "properties": {
+            "dims": {
+              "const": [
+                "valid_time",
+                "y",
+                "x"
+              ]
+            },
+            "attrs": {
+              "type": "object",
+              "required": [
+                "units",
+                "standard_name"
+              ],
+              "properties": {
+                "units": {
+                  "type": "string",
+                  "const": "K"
+                },
+                "standard_name": {
+                  "type": "string",
+                  "const": "toa_brightness_temperature"
+                }
+              }
+            },
+            "data": {
+              "type": "array"
+            }
+          },
+          "example": {
+            "dims": [
+              "valid_time",
+              "y",
+              "x"
+            ],
+            "attrs": {
+              "units": "K",
+              "standard_name": "toa_brightness_temperature"
+            }
+          }
+        }
+      }
+    },
+    "attrs": {
+      "description": "Dataset-level metadata, including the issue time and the scan offsets used.",
+      "type": "object",
+      "properties": {
+        "issue_time": {
+          "type": "string"
+        },
+        "goes_scan_offset_min": {
+          "type": "number"
+        },
+        "goes_scan_offset_min_last": {
+          "type": "number"
+        }
+      },
+      "example": {
+        "issue_time": "2026-11-18T16:00:00Z",
+        "goes_scan_offset_min": 0.0,
+        "goes_scan_offset_min_last": 0.0
+      }
+    }
+  }
+}

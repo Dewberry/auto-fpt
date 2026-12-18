@@ -40,26 +40,56 @@ class FtWorthReaper:
 
     Parameters
     ----------
+    start_date : str
+        Start datetime (e.g., "2026-06-07 00:00:00").
+    end_date : str
+        End datetime (e.g., "2026-06-08 00:00:00").
     system_key : str, optional
         API system key. Defaults to the NCTCOG public key.
+    site_ids : str, list[str], or None, optional
+        Site ID(s) to query. If None, fetches all sites that have
+        the requested variables.
+    variables : str or list[str], optional
+        Variable name(s) to filter (e.g., "precip_incremental", "stage").
+        See VARIABLE_MAP for available names. If None, returns all data.
+    sensor_id : str, optional
+        Specific sensor_id to query. If provided, fetches that sensor directly.
 
     Examples
     --------
-    >>> reaper = FtWorthReaper()
-    >>> sites = reaper.get_sites()
-    >>> df = reaper.reap(
-    ...     site_ids=["43714"],
-    ...     variables=["precip_cumulative", "stage"],
+    >>> reaper = FtWorthReaper(
     ...     start_date="2026-06-07 00:00:00",
     ...     end_date="2026-06-08 00:00:00",
+    ...     site_ids=["43714"],
+    ...     variables=["precip_cumulative", "stage"],
     ... )
+    >>> df = reaper.reap()
+    >>> sites = reaper.get_sites()
     """
 
     def __init__(
         self,
+        start_date: str,
+        end_date: str,
         system_key: str | None = None,
+        site_ids: str | list[str] | None = None,
+        variables: str | list[str] | None = None,
+        sensor_id: str | None = None,
     ) -> None:
         self.system_key = system_key
+        self.start_date = start_date
+        self.end_date = end_date
+        self.sensor_id = sensor_id
+
+        if isinstance(site_ids, str):
+            self.site_ids = [site_ids]
+        else:
+            self.site_ids = site_ids
+
+        if isinstance(variables, str):
+            self.variables = [variables]
+        else:
+            self.variables = variables
 
     def _build_url(self, params: dict[str, Any]) -> str:
         params = {**params, "system_key": self.system_key, "format": "json"}
@@ -189,30 +219,8 @@ class FtWorthReaper:
         df = df.sort_values(["site_id", "variable", "data_time"]).reset_index(drop=True)
         return df
 
-    def reap(
-        self,
-        start_date: str,
-        end_date: str,
-        site_ids: str | list[str] | None = None,
-        variables: str | list[str] | None = None,
-        sensor_id: str | None = None,
-    ) -> pd.DataFrame:
-        """Retrieve time-series data for given site(s) and variable(s).
-
-        Parameters
-        ----------
-        start_date : str
-            Start datetime (e.g., "2026-06-07 00:00:00").
-        end_date : str
-            End datetime (e.g., "2026-06-08 00:00:00").
-        site_ids : str, list[str], or None, optional
-            Site ID(s) to query. If None, fetches all sites that have
-            the requested variables.
-        variables : str or list[str], optional
-            Variable name(s) to filter (e.g., "precip_incremental", "stage").
-            See VARIABLE_MAP for available names. If None, returns all data.
-        sensor_id : str, optional
-            Specific sensor_id to query. If provided, fetches that sensor directly.
+    def reap(self) -> pd.DataFrame:
+        """Retrieve time-series data for the configured site(s) and variable(s).
 
         Returns
         -------
@@ -220,13 +228,8 @@ class FtWorthReaper:
             DataFrame with columns: site_id, sensor_id, sensor_class, variable,
             data_time, data_value, raw_value, units.
         """
-        if isinstance(site_ids, str):
-            site_ids = [site_ids]
-        if isinstance(variables, str):
-            variables = [variables]
-
-        target_classes = self._resolve_target_classes(variables)
-        site_ids = self._resolve_site_ids(site_ids, target_classes)
-        urls = self._build_reap_urls(site_ids, start_date, end_date, sensor_id)
+        target_classes = self._resolve_target_classes(self.variables)
+        site_ids = self._resolve_site_ids(self.site_ids, target_classes)
+        urls = self._build_reap_urls(site_ids, self.start_date, self.end_date, self.sensor_id)
         results = tiny_retriever.fetch(urls, "json") if len(urls) > 1 else [tiny_retriever.fetch(urls[0], "json")]
         return self._parse_responses(results, target_classes)

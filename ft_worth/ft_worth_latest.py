@@ -104,13 +104,14 @@ def fetch_ft_worth_data(
     """Fetch raw Fort Worth / NCTCOG data from the API."""
     logging.info(f"Fetching Fort Worth data for variables {variables}...")
 
-    reaper = FtWorthReaper(system_key=system_key)
-    data = reaper.reap(
-        site_ids=site_ids,
-        variables=variables,
+    reaper = FtWorthReaper(
         start_date=start_date.strftime('%Y-%m-%d %H:%M:%S'),
         end_date=end_date.strftime('%Y-%m-%d %H:%M:%S'),
+        system_key=system_key,
+        site_ids=site_ids,
+        variables=variables,
     )
+    data = reaper.reap()
 
     return reaper, data
 
